@@ -1,0 +1,95 @@
+version: '3.8'
+
+services:
+  # ───────────────────────────────────────────
+  # Laravel Application (PHP 8.3 + Node 20)
+  # ───────────────────────────────────────────
+  app:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile
+    container_name: resume-app
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - .:/var/www/html
+      - composer-cache:/root/.composer/cache
+      - npm-cache:/root/.npm
+    ports:
+      - "8000:8000"   # Laravel dev server
+      - "5173:5173"   # Vite HMR
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - resume-network
+
+  # ───────────────────────────────────────────
+  # MySQL 8.0 Database
+  # ───────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: resume-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: resume_saas
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: resume_user
+      MYSQL_PASSWORD: secret
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - resume-network
+
+  # ───────────────────────────────────────────
+  # Redis (Cache & Queue)
+  # ───────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: resume-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - resume-network
+
+  # ───────────────────────────────────────────
+  # Mailpit (Local Email Testing)
+  # ───────────────────────────────────────────
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: resume-mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # Web UI
+      - "1025:1025"   # SMTP
+    networks:
+      - resume-network
+
+volumes:
+  mysql-data:
+    driver: local
+  redis-data:
+    driver: local
+  composer-cache:
+    driver: local
+  npm-cache:
+    driver: local
+
+networks:
+  resume-network:
+    driver: bridge
